@@ -2,7 +2,7 @@
 
 **Client:** House of Gold (Arlind)
 **Built by:** Ledjan Miçani
-**Status:** Draft — pending Arlind's answers to the open questions at the end
+**Status:** v1 built and live. Updated 7 Dec 2026 to match the code and the database. Waiting on Arlind only to confirm the 10% seller discount.
 
 ---
 
@@ -42,7 +42,7 @@ Explicitly **not** building these. They're deferred, not rejected — the schema
 | Role                        | Can do                                                                | Cannot do                                       |
 | --------------------------- | --------------------------------------------------------------------- | ----------------------------------------------- |
 | **Admin** (Arlind)          | Everything — add, edit, delete, mark as sold, sees `cost` and `price` | —                                               |
-| **Seller** (hired employee) | Mark items as sold, within the max discount limit | Add items, edit items, delete items, see `cost` |
+| **Seller** (hired employee) | Mark items as sold, within the max discount limit                     | Add items, edit items, delete items, see `cost` |
 
 Both are real Supabase Auth accounts, created manually by Ledjan — no self-service sign-up, no password reset flow, no in-app user management UI in v1. Enforced via row-level security (RLS) policies on the `items` table, not just hidden in the UI — a seller account must be unable to reach `cost` or perform admin actions even via direct API calls, not only through buttons that happen to be missing from their screen.
 
@@ -54,32 +54,32 @@ The schema is deliberately richer than the v1 UI. Adding columns to an empty tab
 
 ### `items`
 
-| Field         | Type          | Notes                                                                                                                                                                                                                                                               |
-| ------------- | ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `id`          | uuid          | Primary key, auto-generated                                                                                                                                                                                                                                         |
-| `code`        | text          | Arlind's own shop code. Unique. Required.                                                                                                                                                                                                                           |
-| `name`        | text          | Required                                                                                                                                                                                                                                                            |
-| `category`    | text          | Nullable. Plain text, not an enum — Arlind's categories (Rings, Necklaces, Earrings, Bracelets, Brooches, Coins) may change over time; enforced as a guided `<select>` in the UI rather than free typing, so consistency doesn't require a rigid database structure |
-| `cost`        | numeric(12,2) | What Arlind paid. **Nullable**, and **admin-only** — hidden from seller accounts via RLS                                                                                                                                                                            |
-| `price`       | numeric(12,2) | Asking price. Required. Visible to both roles. **Never changes on a status update** — locked by RLS (see seller policies below)                                                                                                                                     |
-| `currency`    | text          | Fixed to one value in v1 (see open questions)                                                                                                                                                                                                                       |
-| `status`      | enum          | `in_stock` \| `sold` \| `deleted`. Default `in_stock`                                                                                                                                                                                                               |
-| `acquired_at` | date          | When it came in. Defaults to today                                                                                                                                                                                                                                  |
-| `sold_at`     | timestamptz   | Null until sold. Auto-set by trigger on the `in_stock → sold` transition                                                                                                                                                                                            |
-| `sold_by`     | uuid          | References `auth.users(id)`. Nullable. Auto-set by trigger to `auth.uid()` on sale, cleared to `null` on undo                                                                                                                                                       |
-| `sold_price`  | numeric       | Nullable. Defaults to `price` via trigger when empty. The app always sends the typed value (validated: required, greater than 0, digits with an optional comma or dot decimal of at most 2 digits, no thousands separators). Admin: any value. Seller: not lower than `price` minus the max discount, enforced by the trigger (see `app_settings`) |
-| `photo_path`  | text          | Path in storage bucket. Nullable                                                                                                                                                                                                                                    |
-| `notes`       | text          | Free text. Nullable                                                                                                                                                                                                                                                 |
-| `expositor`   | smallint      | Required (`NOT NULL`). Which physical display case the item lives in — 1 to 9, enforced by a `CHECK` constraint. Permanent per item (doesn't change once assigned, since expositors group by category, e.g. rubies vs. diamonds)                                    |
-| `created_at`  | timestamptz   | **Required**, defaults to `now()` at the database level — never relies on application code to set it                                                                                                                                                                |
-| `updated_at`  | timestamptz   | **Required**, defaults to `now()` on insert, and auto-refreshed on every update via a database trigger — guaranteed correct regardless of which code path performs the write (app, dashboard, script)                                                               |
+| Field         | Type          | Notes                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| ------------- | ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `id`          | uuid          | Primary key, auto-generated                                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| `code`        | text          | Arlind's own shop code. Required. Exactly 4 digits (checked in the form). Unique (`items_code_key`). A deleted item keeps its code, so the code can't be reused.                                                                                                                                                                                                                                                                                                    |
+| `name`        | text          | Required. **Not unique** — Arlind will reuse names (confirmed 27 Nov 2026; the unique constraint was dropped).                                                                                                                                                                                                                                                                                                                                                      |
+| `category`    | text          | **Required** (`NOT NULL` plus check `category_not_empty`, since 26 Nov 2026). Plain text, not an enum — Arlind's categories (Rings, Necklaces, Earrings, Bracelets, Brooches, Coins) may change over time; enforced as a guided `<select>` in the UI rather than free typing, so consistency doesn't require a rigid database structure                                                                                                                             |
+| `cost`        | numeric(12,2) | What Arlind paid. **Nullable**, and **admin-only** — hidden from seller accounts via RLS                                                                                                                                                                                                                                                                                                                                                                            |
+| `price`       | numeric(12,2) | Asking price. Required. Visible to both roles. **Never changes on a status update** — locked by RLS (see seller policies below)                                                                                                                                                                                                                                                                                                                                     |
+| `currency`    | text          | Fixed to one value in v1 (see open questions)                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| `status`      | enum          | `in_stock` \| `sold` \| `deleted`. Default `in_stock`                                                                                                                                                                                                                                                                                                                                                                                                               |
+| `acquired_at` | date          | When it came in. Defaults to today                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| `sold_at`     | timestamptz   | Null until sold. Auto-set by trigger on the `in_stock → sold` transition                                                                                                                                                                                                                                                                                                                                                                                            |
+| `sold_by`     | uuid          | References `auth.users(id)`. Nullable. Auto-set by trigger to `auth.uid()` on sale, cleared to `null` on undo                                                                                                                                                                                                                                                                                                                                                       |
+| `sold_price`  | numeric       | Nullable. Defaults to `price` via trigger when empty. The app always sends the typed value (validated: required, greater than 0, digits with an optional comma or dot decimal of at most 2 digits, no thousands separators). Admin: no discount limit. Seller: not lower than `price` minus the max discount, enforced by the trigger (see `app_settings`). **Nobody** can sell above `price` (error `VD003`, added 27 Nov 2026; Arlind confirmed it never happens) |
+| `photo_path`  | text          | Path in storage bucket. Nullable                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| `notes`       | text          | Free text. Nullable                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| `expositor`   | smallint      | Required (`NOT NULL`). Which physical display case the item lives in — 1 to 9, enforced by a `CHECK` constraint. Permanent per item (doesn't change once assigned, since expositors group by category, e.g. rubies vs. diamonds)                                                                                                                                                                                                                                    |
+| `created_at`  | timestamptz   | **Required**, defaults to `now()` at the database level — never relies on application code to set it                                                                                                                                                                                                                                                                                                                                                                |
+| `updated_at`  | timestamptz   | **Required**, defaults to `now()` on insert, and auto-refreshed on every update via a database trigger — guaranteed correct regardless of which code path performs the write (app, dashboard, script)                                                                                                                                                                                                                                                               |
 
 ### `profiles` (new — needed to distinguish admin vs. seller)
 
-| Field          | Type | Notes                                      |
-| -------------- | ---- | ------------------------------------------- |
-| `id`           | uuid | Matches the Supabase Auth user id           |
-| `role`         | enum | `admin` \| `seller`                         |
+| Field          | Type | Notes                                            |
+| -------------- | ---- | ------------------------------------------------ |
+| `id`           | uuid | Matches the Supabase Auth user id                |
+| `role`         | enum | `admin` \| `seller`                              |
 | `display_name` | text | Nullable. Used for the name shown in the nav bar |
 
 RLS policies on `items` reference this table to decide what a given logged-in user may read or write — e.g., a policy checks the caller's `role` before allowing a `cost` column to be returned, or before allowing an insert/delete at all.
@@ -88,9 +88,9 @@ RLS policies on `items` reference this table to decide what a given logged-in us
 
 Small key/value table for shop-wide settings that Arlind may want to change without a code change.
 
-| Field   | Type    | Notes                                              |
-| ------- | ------- | -------------------------------------------------- |
-| `key`   | text    | Primary key                                        |
+| Field   | Type    | Notes                                                              |
+| ------- | ------- | ------------------------------------------------------------------ |
+| `key`   | text    | Primary key                                                        |
 | `value` | numeric | Required. For the discount key, `CHECK` keeps it between 0 and 100 |
 
 **Current rows:** `seller_max_discount_percent = 10` (the biggest discount a seller may give on an item's listed `price`).
@@ -111,10 +111,11 @@ Small key/value table for shop-wide settings that Arlind may want to change with
 
 - **SELECT** — any authenticated user (admin or seller)
 - **INSERT / UPDATE / DELETE** — admin only (full access to every column)
-- **Seller: Mark as Sold** — the policy only allows the `in_stock → sold` transition for a seller (it checks the row's status and the caller's role). Which columns a seller may change is guarded by the `set_updated_at` trigger, not by the policy (moved there on 30 Oct 2026, when `cost` became unreadable from `items`). The trigger's protected-column guard has not been re-tested through the API since that move.
+- **Seller: Mark as Sold** — the policy only allows the `in_stock → sold` transition for a seller (it checks the row's status and the caller's role). Which columns a seller may change is guarded by the `set_updated_at` trigger, not by the policy (moved there on 30 Oct 2026, when `cost` became unreadable from `items`). The trigger's protected-column guard was tested through the API on 27 Nov 2026: a seller changing a protected column is refused (`42501`), and a forged `sold_by` is refused too.
 - **Seller: Undo Sale** — mirror policy, `sold → in_stock`.
 - **`app_settings`** — SELECT for any authenticated user; UPDATE for admin only (`value` column only); no INSERT/DELETE through the API.
 - **Column grants on `items`** — `authenticated` can read every column except `cost`; the app reads through `items_view` (see `vault-security-change-log-2026-10-30.md`).
+- **Table permissions (cleaned 27 Nov 2026)** — `anon` has no grants on the app tables. `authenticated` has SELECT on `app_settings`, `items_view` and `profiles`, and INSERT/UPDATE on `items` (plus the column-level SELECT above). `TRUNCATE`, `TRIGGER` and `REFERENCES` were revoked.
 - **`profiles`** — SELECT restricted to the caller's own row (`id = auth.uid()`) — a seller cannot enumerate other accounts.
 - **`items_view`** (see below) — `cost` masked to `NULL` for non-admin sessions, real value for admin. Verified both directions via faked sessions.
 
@@ -125,6 +126,7 @@ Small key/value table for shop-wide settings that Arlind may want to change with
 - On `sold → in_stock`: clears `sold_by`
 - **For sellers only:** refuses any change to a protected column (`id, code, name, category, cost, price, currency, acquired_at, photo_path, notes, expositor, created_at`) with `Sellers cannot change item details` (`42501`)
 - **For sellers only, on `in_stock → sold`:** refuses a sold price below `round(price × (1 − seller_max_discount_percent / 100), 2)` with `Sold price is below the maximum discount allowed` (code `VD001`). If the setting row is missing, every seller sale is refused (`VD002`, fails closed). The admin is never limited.
+- **For everyone, on `in_stock → sold`:** refuses a sold price above `price` with `Sold price can't be higher than the listed price` (code `VD003`, added 27 Nov 2026).
 
 ### Storage
 
@@ -148,29 +150,32 @@ One bucket for item photos. One photo per item in v1 (the column is a single pat
 - **Search** by name or code (needed the moment there are more than ~30 items)
 - Sorted newest-acquired first by default
 - A visible count ("47 items in stock")
-- Empty state when there's nothing to show
+- Sort ties (same `acquired_at`) are broken by `created_at`, newest first
+- Two empty states: "No items in stock" when the shop has none, and "No items match" when a search finds nothing. The Sold screen works the same way ("No items sold" / "No items match")
 
 ### 5.3 Item detail
 
-- Full-size photo, name, code, price, acquired date, notes (both roles). `cost` shown to admin only
-- Actions: **Mark as sold** (both roles, different UI per role — see below), **Undo Sale** (both roles), **Edit**, **Delete** (admin only)
+- Full-size photo, name, code, price, acquired date, notes (both roles). `cost` shown to admin only. Sold cards show the sold price, with the listed price struck through when it differs
+- Actions: **Mark as sold** (both roles, different UI per role — see below), **Undo Sale** (both roles), **Edit**, **Delete** (admin only). Delete asks for a second tap ("Confirm delete?") with a Cancel button, then soft-deletes.
 - **Mark as sold — both roles:** the confirmation step shows a `sold_price` field, pre-filled with the listed `price`, editable. Validation: required; greater than 0; digits with an optional comma or dot decimal of at most 2 digits; no thousands separators (so `1.500` is refused instead of being read as 1.5). The value is sent to the database as a number. Built 16 Nov 2026.
 - **Admin:** no limit. If the sold price is below `cost`, the screen asks for a second confirmation ("Sold price is below cost") before saving. Built 16 Nov 2026. Sellers never see this warning because `cost` is not sent to them.
-- **Seller:** the sold price cannot be lower than the listed price minus the max discount (`app_settings.seller_max_discount_percent`, currently 10%). The database enforces it (live since 16 Nov 2026). **In progress:** show "Max discount: X% · Lowest price: Y" to sellers on the item detail (new `useDiscount` hook) and turn the database refusal `VD001` into "You can't go below the maximum discount allowed, contact Admin".
+- **Seller:** the sold price cannot be lower than the listed price minus the max discount (`app_settings.seller_max_discount_percent`, currently 10%). The database enforces it (live since 16 Nov 2026). The item detail shows sellers "Max discount: X% · Lowest price: Y" (`useDiscount` hook), and the database refusal `VD001` is shown as "You can't go below the maximum discount allowed, contact Admin". A sold price above the listed price is refused in the form and by the database (`VD003`).
 - After marking sold, the item leaves the stock list
 
 ### 5.4 Add item — admin only
 
 - Fields: photo, name, code, price, acquired date (defaults to today), notes, expositor (1-9, required, `<select>`)
-- Optional in the form if Arlind wants them: cost, category (category is a guided `<select>` from his real category list, not free text)
+- Category is required (guided `<select>` from his real category list, not free text). Cost is optional.
 - Photo taken directly from phone camera or chosen from gallery
-- Validation: name, code, price, and expositor required; code must be unique — with a clear error if it isn't
+- Validation: name, code, price, category and expositor required; code must be exactly 4 digits and unique. Errors from the database are shown in plain words: code already in use, expositor must be 1-9, category required, not authorized, and a neutral message for anything else.
+- A failed save can leave an orphan photo in the `item-photos` bucket (the photo is uploaded before the item is saved). Known, left for v2.
 - Client-side image compression before upload (shop wifi is not a data center)
 
 ### 5.5 Edit item — admin only
 
-- Same form as Add, pre-filled
+- Same form as Add (`ItemForm.jsx`), pre-filled, opened at `/edit/:id` from the item page with the item in router state
 - Can replace the photo
+- If the page is opened without the item (pasted link, new tab, bookmark), the app sends the user to `/item/:id`. A refresh keeps working.
 
 ### 5.6 Sold items
 
@@ -183,10 +188,10 @@ One bucket for item photos. One photo per item in v1 (the column is a single pat
 
 - **Mobile-first.** Designed for a phone held in one hand at the counter; desktop is the secondary case, not the primary.
 - **Language:** whatever Arlind actually uses (see open questions). One language only in v1 — no i18n machinery.
-- **Photos:** compressed client-side, max ~1200px on the long edge. Storage costs and shop wifi both matter.
+- **Photos:** compressed client-side, max 1600px on the long edge and about 1 MB. Storage costs and shop wifi both matter.
 - **Auth:** Supabase Auth. Row-level security enabled from day one, even with one user — turning it on later, after real data exists, is how leaks happen.
 - **Backups:** Ledjan must know how to export the whole table to CSV on demand, and must test that export once before Arlind puts real inventory in. A backup that has never been restored is not a backup.
-- **Deployment:** Vercel, same as Uarda.
+- **Deployment:** Vercel, same as Uarda. `vercel.json` rewrites every path to `/index.html`, so a direct link or a refresh on any page works. The app is installed as a PWA on the phones.
 
 ---
 
@@ -226,18 +231,3 @@ Ask these before writing any code. Each one changes the build.
 6. **How many items are in the shop right now?** This determines whether initial data entry is an afternoon or a two-week slog — and whether a CSV import is needed before launch.
 7. **~~One phone or several?~~** Resolved — two accounts confirmed (admin + seller), each presumably on their own phone.
 8. **What happens when something sells** — do you need to know the date, or just that it's gone?
-
----
-
-## 9. Skills needed before starting
-
-| Requirement                               | Status        |
-| ----------------------------------------- | ------------- |
-| Components, props, lists                  | ✅ Done       |
-| Forms & controlled inputs                 | Week 2, Day 3 |
-| Fetching / async / loading & error states | Week 3        |
-| Routing (list → detail → edit)            | To learn      |
-| Supabase: table, auth, storage, RLS       | ~2-3 weeks    |
-| File upload & image compression           | To learn      |
-
-Realistic estimate: **6-8 weeks** from today to something that can hold real inventory.

@@ -104,7 +104,7 @@ grant select (
 | Seller reads `items_view` | 80 rows, `cost` empty on all |
 | Admin reads `items_view` | 80 rows, 80 costs visible |
 
-**Not tested yet:** the trigger guard itself (a seller trying to change a protected column through the API). The seller UI has no way to do this.
+**Update 27 Nov 2026:** the trigger guard was tested through the API, see section 10.
 
 ## 6. How to re-check later (all read-only)
 
@@ -143,7 +143,7 @@ This restores direct reads, including `cost`. The old policy definitions were th
 ## 8. Other things noticed, not changed
 
 - **Route guards:** `/add` and `/edit/:id` have no role check in `App.jsx`. A seller who types the URL sees the form, but the database refuses the save.
-- **`anon` permissions:** the `anon` role holds `TRUNCATE`, `TRIGGER` and `REFERENCES` on `items`. It has no read or write access, and the API does not expose `TRUNCATE`, so this is low risk, but it is worth cleaning up before real data goes in.
+- **`anon` permissions:** the `anon` role held `TRUNCATE`, `TRIGGER` and `REFERENCES` on `items`. **Cleaned on 27 Nov 2026**, see section 10.
 - **Schema not in the repo:** these policies, grants, the trigger and the view live only in Supabase. This file is the record.
 
 ---
@@ -164,6 +164,7 @@ This restores direct reads, including `cost`. The old policy definitions were th
 |---|---|---|
 | `VD001` | Sold price is below the maximum discount allowed | Seller price under the limit. Show: "You can't go below the maximum discount allowed, contact Admin". |
 | `VD002` | Seller discount limit is not configured | The setting row is missing. The sale is refused on purpose (fails closed). Restore the row. |
+| `VD003` | Sold price can't be higher than the listed price | Added 27 Nov 2026, applies to every role (see section 10). Show: "Sold price can't be higher than the listed price". |
 
 ### 9.3 How to change the percentage
 
@@ -183,4 +184,39 @@ Supabase dashboard → Table Editor → `app_settings` → edit the `value` of `
 - The lowest price is rounded to 2 decimals. The screen must use the same rounding. JavaScript and Postgres can differ by a cent in rare cases, so the screen's check is a convenience and the database refusal must still be handled.
 - The rule only runs on the sale transition. A seller cannot edit `sold_price` of an already sold item, because the update policies only allow in_stock → sold and sold → in_stock.
 - Undo (only if something breaks): restore the previous `set_updated_at()` without the discount block, then optionally `drop table public.app_settings;`.
-- The protected-column guard (a seller trying to change `price`, `cost`, etc. through the API) is still not tested.
+- The protected-column guard was tested on 27 Nov 2026 (section 10).
+
+---
+
+## 10. Changes and tests of 26–27 November 2026
+
+### 10.1 Database changes
+
+| Change | Detail |
+|---|---|
+| Category required | `items.category` is `NOT NULL`, plus check constraint `category_not_empty` (rejects an empty string). Error `23514`. |
+| Names not unique | Constraint `items_name_key` dropped (Arlind will reuse names). The code stays unique (`items_code_key`, error `23505`). |
+| Sold price above listed price | `set_updated_at()` now refuses it for every role: `VD003`, "Sold price can't be higher than the listed price". Arlind confirmed it never happens. |
+| `anon` cleanup | `anon` has no grants on the app tables. |
+| `authenticated` cleanup | `TRUNCATE`, `TRIGGER`, `REFERENCES` revoked. It keeps SELECT on `app_settings`, `items_view`, `profiles` and INSERT/UPDATE on `items` (plus the column-level SELECT in section 3.3). |
+
+The other `items` constraint is `expositor_range` (1 to 9).
+
+### 10.2 Tests (through the API, inside transactions that were rolled back)
+
+| Test | Result |
+|---|---|
+| Seller changes a protected column (for example `price`) | refused, `42501`, "Sellers cannot change item details" |
+| Seller forges `sold_by` while selling | refused |
+| Seller marks sold and undoes in the app | works |
+| Admin edits, sells and deletes in the app | works |
+| Sold price above the listed price (seller and admin) | refused, `VD003` |
+| Duplicate code | refused, `23505` |
+| Duplicate name | allowed |
+| Empty category | refused, `23514` |
+
+### 10.3 Notes
+
+- A deleted item keeps its `code`, so a deleted code can't be reused. Mention it when training Arlind.
+- The photo is uploaded to the `item-photos` bucket before the item is saved. If the save fails, the photo stays in the bucket (orphan). Known, left for v2.
+- Before launch: export a CSV, then delete the dummy data (80 items with notes starting `DUMMY`, and their files in `item-photos`).
