@@ -395,7 +395,7 @@ const ItemForm = () => {
               type="file"
               accept="image/*"
               onChange={storePhoto}
-              className="text-sm"
+              className={`text-sm text-text ${buttonVariants.fileSecondary}`}
             />
           </div>
           {errors.photo ? (
