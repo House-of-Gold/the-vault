@@ -59,12 +59,25 @@ const StockScreen = ({ role }) => {
 
           {sorted.length === 0 ? (
             <div className="text-center py-20">
-              <p className="font-heading font-extrabold text-xl">
-                No items match
-              </p>
-              <p className="text-text/55 text-sm mt-1.5">
-                Try a different search.
-              </p>
+              {inStock.length === 0 ? (
+                <>
+                  <p className="font-heading font-extrabold text-xl">
+                    No items in stock
+                  </p>
+                  <p className="text-text/55 text-sm mt-1.5">
+                    Admin can add a new item.
+                  </p>
+                </>
+              ) : (
+                <>
+                  <p className="font-heading font-extrabold text-xl">
+                    No items match
+                  </p>
+                  <p className="text-text/55 text-sm mt-1.5">
+                    Try a different search.
+                  </p>
+                </>
+              )}
             </div>
           ) : (
             <div className="grid grid-cols-2 sm:grid-cols-[repeat(auto-fill,216px)] justify-start gap-0">

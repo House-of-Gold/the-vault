@@ -3,6 +3,7 @@ import Screen from "../components/Screen";
 import SearchBar from "../components/SearchBar";
 import ItemCard from "../components/ItemCard";
 import useItems from "../hooks/useItems";
+import { buttonVariants } from "../styles/themes";
 
 const SoldScreen = () => {
   const { items, isLoading, error, refetch } = useItems();
@@ -48,12 +49,25 @@ const SoldScreen = () => {
 
           {sorted.length === 0 ? (
             <div className="text-center py-20">
-              <p className="font-heading font-extrabold text-xl">
-                No items match
-              </p>
-              <p className="text-text/55 text-sm mt-1.5">
-                Try a different search.
-              </p>
+              {sold.length === 0 ? (
+                <>
+                  <p className="font-heading font-extrabold text-xl">
+                    No items sold
+                  </p>
+                  <p className="text-text/55 text-sm mt-1.5">
+                    Sold items will appear here.
+                  </p>
+                </>
+              ) : (
+                <>
+                  <p className="font-heading font-extrabold text-xl">
+                    No items match
+                  </p>
+                  <p className="text-text/55 text-sm mt-1.5">
+                    Try a different search.
+                  </p>
+                </>
+              )}
             </div>
           ) : (
             <div className="grid grid-cols-2 sm:grid-cols-[repeat(auto-fill,216px)] justify-start gap-0">
